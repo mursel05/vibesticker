@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+:root {
+  --radius: 0.75rem;
+  --background: #ffffff;
+  --foreground: #0b1f35;
+  --card: #ffffff;
+  --card-foreground: #0b1f35;
+  --primary: #5546ff;
+  --primary-foreground: #ffffff;
+  --secondary: #f6f8fb;
+  --muted: #f6f8fb;
+  --muted-foreground: #5b6b82;
+  --accent: #ecebff;
+  --accent-foreground: #4a3cf0;
+  --destructive: #c42634;
+  --border: #e3e8ef;
+  --input: #8796ab;
+  --ring: #5546ff;
+  --success: #047857;
+  --warning: #a04a07;
+  --navy: #14183f;
+  --mesh-1: #ffc78a;
+  --mesh-2: #ff6b4a;
+  --mesh-3: #c7b8ff;
+  --mesh-4: #5546ff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a1120;
+    --foreground: #eef2f8;
+    --card: #111a2e;
+    --card-foreground: #eef2f8;
+    --primary: #6b5cff;
+    --primary-foreground: #ffffff;
+    --secondary: #0f172a;
+    --muted: #0f172a;
+    --muted-foreground: #94a3b8;
+    --accent: #211d4d;
+    --accent-foreground: #a99fff;
+    --border: #22304a;
+    --input: #5b6c8a;
+    --ring: #a99fff;
+    --success: #34d399;
+    --warning: #fbbf24;
+    --navy: #1b2050;
+    --mesh-1: #7a4a1f;
+    --mesh-2: #ff7a5c;
+    --mesh-3: #4b3fa3;
+    --mesh-4: #6b5cff;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-navy: var(--navy);
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-jetbrains-mono);
+  --radius-card: var(--radius);
+  --shadow-sm: 0 1px 2px rgba(11, 31, 53, 0.06), 0 1px 3px rgba(11, 31, 53, 0.08);
+  --shadow-md: 0 4px 12px rgba(11, 31, 53, 0.08), 0 2px 4px rgba(11, 31, 53, 0.05);
+  --shadow-lg: 0 18px 40px rgba(20, 24, 63, 0.14), 0 4px 10px rgba(20, 24, 63, 0.06);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-feature-settings: "cv11", "ss01";
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.mesh {
+  position: absolute;
+  inset: -20% -10% auto -10%;
+  height: 520px;
+  background:
+    radial-gradient(40% 60% at 15% 40%, var(--mesh-1), transparent 70%),
+    radial-gradient(35% 55% at 40% 30%, var(--mesh-2), transparent 70%),
+    radial-gradient(40% 60% at 65% 35%, var(--mesh-3), transparent 70%),
+    radial-gradient(35% 55% at 90% 25%, var(--mesh-4), transparent 70%);
+  filter: blur(60px);
+  opacity: 0.55;
+  transform: skewY(-6deg);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}
