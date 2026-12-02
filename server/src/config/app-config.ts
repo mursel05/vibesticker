@@ -15,14 +15,6 @@ export interface AppConfig {
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
-const required = (env: NodeJS.ProcessEnv, key: string): string => {
-  const value = env[key]?.trim();
-  if (!value) {
-    throw new Error(`Missing required environment variable ${key}`);
-  }
-  return value;
-};
-
 const numberOr = (value: string | undefined, fallback: number): number => {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
@@ -37,7 +29,7 @@ export const loadAppConfig = (env: NodeJS.ProcessEnv = process.env): AppConfig =
 
   return {
     port: numberOr(env.PORT, 4000),
-    password: required(env, 'APP_PASSWORD'),
+    password: env.APP_PASSWORD?.trim() ?? '',
     sessionSecret,
     secureCookies: env.SECURE_COOKIES === 'true',
     dataDir: resolve(env.DATA_DIR ?? 'data'),
