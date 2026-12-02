@@ -26,7 +26,7 @@ This uses an unofficial linked-device connection. WhatsApp can restrict accounts
 Requirements: Node 22+, FFmpeg with `libwebp_anim` and `libopus`.
 
 ```bash
-cp .env.example server/.env   # set APP_PASSWORD and SESSION_SECRET (32+ chars)
+cp .env.example server/.env   # set APP_PASSWORD; SESSION_SECRET (32+ chars) keeps logins across restarts
 cd web && npm ci && npm run build && cd ..
 cd server && npm ci && npm run build
 WEB_DIR=../web/out node --env-file=.env dist/main.js

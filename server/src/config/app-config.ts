@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 
 export interface AppConfig {
@@ -28,10 +29,11 @@ const numberOr = (value: string | undefined, fallback: number): number => {
 };
 
 export const loadAppConfig = (env: NodeJS.ProcessEnv = process.env): AppConfig => {
-  const sessionSecret = required(env, 'SESSION_SECRET');
-  if (sessionSecret.length < 32) {
+  const configuredSecret = env.SESSION_SECRET?.trim();
+  if (configuredSecret && configuredSecret.length < 32) {
     throw new Error('SESSION_SECRET must be at least 32 characters');
   }
+  const sessionSecret = configuredSecret || randomBytes(48).toString('base64url');
 
   return {
     port: numberOr(env.PORT, 4000),
