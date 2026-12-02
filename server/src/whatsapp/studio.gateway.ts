@@ -1,61 +1,71 @@
 import { Logger, type OnModuleDestroy } from '@nestjs/common';
 import {
   type OnGatewayConnection,
+  type OnGatewayDisconnect,
   type OnGatewayInit,
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
-import { AuthService } from '../auth/auth.service.js';
-import { WhatsappService } from './whatsapp.service.js';
+import { ClientIdentityService } from '../client/client-identity.service.js';
+import { WhatsappSessionsService } from './whatsapp-sessions.service.js';
 import type { WhatsappStatus } from './whatsapp.types.js';
 
-const AUTHENTICATED_ROOM = 'studio';
-
 export interface JobProgress {
-  stage: 'upload' | 'convert' | 'send' | 'done' | 'error';
+  stage: 'queued' | 'convert' | 'send' | 'done' | 'error';
   progress: number;
   message: string;
 }
 
+const room = (clientId: string): string => `client:${clientId}`;
+
 @WebSocketGateway({ path: '/socket.io' })
-export class StudioGateway implements OnGatewayInit, OnGatewayConnection, OnModuleDestroy {
+export class StudioGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect, OnModuleDestroy {
   private readonly logger = new Logger(StudioGateway.name);
-  private readonly onStatus = (status: WhatsappStatus) => this.server.to(AUTHENTICATED_ROOM).emit('whatsapp:status', status);
-  private readonly onQr = (qr: string | null) => this.server.to(AUTHENTICATED_ROOM).emit('whatsapp:qr', qr);
+  private readonly onStatus = (clientId: string, status: WhatsappStatus) =>
+    this.server.to(room(clientId)).emit('whatsapp:status', status);
+  private readonly onQr = (clientId: string, qr: string | null) => this.server.to(room(clientId)).emit('whatsapp:qr', qr);
 
   @WebSocketServer()
   private readonly server: Server;
 
   constructor(
-    private readonly auth: AuthService,
-    private readonly whatsapp: WhatsappService,
+    private readonly identity: ClientIdentityService,
+    private readonly sessions: WhatsappSessionsService,
   ) {}
 
   afterInit(): void {
-    this.whatsapp.on('status', this.onStatus);
-    this.whatsapp.on('qr', this.onQr);
+    this.sessions.on('status', this.onStatus);
+    this.sessions.on('qr', this.onQr);
   }
 
   onModuleDestroy(): void {
-    this.whatsapp.off('status', this.onStatus);
-    this.whatsapp.off('qr', this.onQr);
+    this.sessions.off('status', this.onStatus);
+    this.sessions.off('qr', this.onQr);
   }
 
-  handleConnection(client: Socket): void {
-    const token = this.auth.readTokenFromCookieHeader(client.handshake.headers.cookie);
-    if (!this.auth.verifyToken(token)) {
-      client.emit('auth:required');
+  async handleConnection(client: Socket): Promise<void> {
+    const clientId = this.identity.readFromCookieHeader(client.handshake.headers.cookie);
+    if (!clientId) {
+      client.emit('session:required');
       client.disconnect(true);
       return;
     }
-    void client.join(AUTHENTICATED_ROOM);
-    client.emit('whatsapp:status', this.whatsapp.getStatus());
-    client.emit('whatsapp:qr', this.whatsapp.getQr());
+    client.data.clientId = clientId;
+    this.sessions.addViewer(clientId);
+    await client.join(room(clientId));
+    const status = await this.sessions.attach(clientId);
+    client.emit('whatsapp:status', status);
+    client.emit('whatsapp:qr', this.sessions.getQr(clientId));
   }
 
-  emitJobProgress(progress: JobProgress): void {
-    this.server.to(AUTHENTICATED_ROOM).emit('job:progress', progress);
-    if (progress.stage === 'error') this.logger.warn(progress.message);
+  handleDisconnect(client: Socket): void {
+    const clientId = client.data.clientId as string | undefined;
+    if (clientId) this.sessions.removeViewer(clientId);
+  }
+
+  emitJobProgress(clientId: string, progress: JobProgress): void {
+    this.server.to(room(clientId)).emit('job:progress', progress);
+    if (progress.stage === 'error') this.logger.debug(progress.message);
   }
 }

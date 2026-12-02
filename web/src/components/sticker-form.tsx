@@ -5,7 +5,7 @@ import { api, type JobProgress } from "@/lib/api";
 import { Button } from "./ui/button";
 import { Notice } from "./ui/notice";
 
-const MAX_UPLOAD_MB = 100;
+const MAX_UPLOAD_MB = 50;
 const PHONE_PATTERN = /^\d{7,15}$/;
 
 interface StickerFormProps {

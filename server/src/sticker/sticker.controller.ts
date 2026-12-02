@@ -1,19 +1,9 @@
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  HttpCode,
-  HttpStatus,
-  Post,
-  UploadedFile,
-  UseGuards,
-  UseInterceptors,
-} from '@nestjs/common';
+import { BadRequestException, Body, Controller, HttpCode, HttpStatus, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AuthGuard } from '../auth/auth.guard.js';
+import { ClientId } from '../client/client-id.decorator.js';
 import { loadAppConfig } from '../config/app-config.js';
 import { StickerService, type SendStickerResult } from './sticker.service.js';
 
@@ -21,7 +11,6 @@ const ALLOWED_VIDEO = /^video\//;
 const PHONE_PATTERN = /^\d{7,15}$/;
 
 @Controller('api/stickers')
-@UseGuards(AuthGuard)
 export class StickerController {
   constructor(private readonly stickers: StickerService) {}
 
@@ -35,6 +24,7 @@ export class StickerController {
     }),
   )
   async send(
+    @ClientId() clientId: string,
     @UploadedFile() video: Express.Multer.File | undefined,
     @Body('phone') rawPhone: unknown,
   ): Promise<SendStickerResult> {
@@ -44,6 +34,6 @@ export class StickerController {
       throw new BadRequestException('Enter the phone number with its country code, 7–15 digits.');
     }
     if (!video) throw new BadRequestException('Choose a video file (MP4, MOV or WebM).');
-    return this.stickers.send(video.path, phone);
+    return this.stickers.send(clientId, video.path, phone);
   }
 }

@@ -12,10 +12,15 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
 });
 
+const description = "Turn a short video into an animated WhatsApp sticker that plays its own sound. Free, in your browser.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL("https://sticker.mursal.dev"),
   title: "Vibesticker — WhatsApp stickers with sound",
-  description: "Turn a short video into an animated WhatsApp sticker that plays its own sound.",
-  robots: { index: false, follow: false },
+  description,
+  alternates: { canonical: "/" },
+  openGraph: { title: "Vibesticker — WhatsApp stickers with sound", description, url: "/", siteName: "Vibesticker", type: "website" },
+  twitter: { card: "summary", title: "Vibesticker — WhatsApp stickers with sound", description },
 };
 
 export const viewport: Viewport = {

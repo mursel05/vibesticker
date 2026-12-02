@@ -1,12 +1,4 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  Logger,
-  OnModuleDestroy,
-  OnModuleInit,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { BadRequestException, Logger, ServiceUnavailableException } from '@nestjs/common';
 import {
   Browsers,
   DisconnectReason,
@@ -19,12 +11,12 @@ import {
 import { EventEmitter } from 'node:events';
 import { access, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { pino } from 'pino';
-import { APP_CONFIG, type AppConfig } from '../config/app-config.js';
-import { createSoundStickerMessage, installSoundStickerEncoder } from './sound-sticker.encoder.js';
+import type { Logger as PinoLogger } from 'pino';
+import { createSoundStickerMessage } from './sound-sticker.encoder.js';
 import type { SoundStickerMedia, WhatsappEvents, WhatsappStatus } from './whatsapp.types.js';
 
 const RECONNECT_DELAY_MS = 3_000;
+const MAX_RECONNECTS = 5;
 const STICKER_SIZE = 512;
 const OPUS_MIMETYPE = 'audio/ogg; codecs=opus';
 
@@ -32,16 +24,15 @@ interface DisconnectError {
   output?: { statusCode?: number };
 }
 
-@Injectable()
-export class WhatsappService extends EventEmitter<WhatsappEvents> implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger(WhatsappService.name);
-  private readonly baileysLogger = pino({ level: process.env.BAILEYS_LOG_LEVEL ?? 'warn' });
-  private readonly authDir: string;
+export class WhatsappSession extends EventEmitter<WhatsappEvents> {
+  private readonly logger: Logger;
   private socket: WASocket | null = null;
   private reconnectTimer: NodeJS.Timeout | null = null;
-  private shuttingDown = false;
+  private reconnects = 0;
+  private closed = false;
   private currentQr: string | null = null;
   private pairingPhone: string | null = null;
+  private lastActiveAt = Date.now();
   private status: WhatsappStatus = {
     state: 'disconnected',
     message: 'WhatsApp is not linked.',
@@ -50,25 +41,25 @@ export class WhatsappService extends EventEmitter<WhatsappEvents> implements OnM
     pairingCode: null,
   };
 
-  constructor(@Inject(APP_CONFIG) config: AppConfig) {
+  constructor(
+    readonly clientId: string,
+    private readonly authDir: string,
+    private readonly baileysLogger: PinoLogger,
+  ) {
     super();
-    this.authDir = join(config.dataDir, 'whatsapp-auth');
-    installSoundStickerEncoder();
+    this.logger = new Logger(`WhatsappSession:${clientId.slice(0, 6)}`);
   }
 
-  async onModuleInit(): Promise<void> {
-    const hasSavedLogin = await this.hasSavedLogin();
-    this.setStatus({ hasSavedLogin });
-    if (hasSavedLogin) {
-      await this.connect();
-    }
+  get hasSocket(): boolean {
+    return this.socket !== null;
   }
 
-  async onModuleDestroy(): Promise<void> {
-    this.shuttingDown = true;
-    this.clearReconnect();
-    this.socket?.end(undefined);
-    this.socket = null;
+  get idleForMs(): number {
+    return Date.now() - this.lastActiveAt;
+  }
+
+  touch(): void {
+    this.lastActiveAt = Date.now();
   }
 
   getStatus(): WhatsappStatus {
@@ -79,7 +70,14 @@ export class WhatsappService extends EventEmitter<WhatsappEvents> implements OnM
     return this.currentQr;
   }
 
+  async restore(): Promise<void> {
+    const hasSavedLogin = await this.hasSavedLogin();
+    this.setStatus({ hasSavedLogin });
+    if (hasSavedLogin && !this.socket) await this.connect();
+  }
+
   async link(pairingPhone?: string): Promise<WhatsappStatus> {
+    this.touch();
     if (this.status.state === 'connected') return this.status;
     const nextPairingPhone = pairingPhone ?? null;
     const busy = this.status.state === 'connecting' || this.status.state === 'qr';
@@ -92,6 +90,7 @@ export class WhatsappService extends EventEmitter<WhatsappEvents> implements OnM
   }
 
   async unlink(): Promise<WhatsappStatus> {
+    this.touch();
     this.clearReconnect();
     const socket = this.socket;
     this.socket = null;
@@ -123,6 +122,7 @@ export class WhatsappService extends EventEmitter<WhatsappEvents> implements OnM
   }
 
   async sendSoundSticker(jid: string, media: SoundStickerMedia): Promise<string> {
+    this.touch();
     const socket = this.requireConnectedSocket();
     const uploadOptions = { upload: socket.waUploadToServer, logger: this.baileysLogger };
 
@@ -148,6 +148,14 @@ export class WhatsappService extends EventEmitter<WhatsappEvents> implements OnM
     return messageId;
   }
 
+  close(): void {
+    this.closed = true;
+    this.clearReconnect();
+    this.socket?.end(undefined);
+    this.socket = null;
+    this.removeAllListeners();
+  }
+
   private requireConnectedSocket(): WASocket {
     if (!this.socket || this.status.state !== 'connected') {
       throw new ServiceUnavailableException('Link WhatsApp before sending a sticker.');
@@ -156,6 +164,7 @@ export class WhatsappService extends EventEmitter<WhatsappEvents> implements OnM
   }
 
   private async connect(): Promise<void> {
+    if (this.closed) return;
     this.clearReconnect();
     this.setStatus({ state: 'connecting', message: 'Connecting to WhatsApp…', pairingCode: null });
 
@@ -188,6 +197,7 @@ export class WhatsappService extends EventEmitter<WhatsappEvents> implements OnM
       }
 
       if (connection === 'open') {
+        this.reconnects = 0;
         this.pairingPhone = null;
         this.setQr(null);
         this.setStatus({
@@ -207,7 +217,7 @@ export class WhatsappService extends EventEmitter<WhatsappEvents> implements OnM
 
   private handleClose(socket: WASocket, statusCode: number | undefined): void {
     if (this.socket === socket) this.socket = null;
-    if (this.shuttingDown) return;
+    if (this.closed) return;
 
     if (statusCode === DisconnectReason.loggedOut) {
       void rm(this.authDir, { recursive: true, force: true });
@@ -222,14 +232,19 @@ export class WhatsappService extends EventEmitter<WhatsappEvents> implements OnM
       return;
     }
 
-    const waitingForScan = this.status.state === 'qr' && statusCode === DisconnectReason.timedOut;
-    if (waitingForScan) {
+    const waitingForPhone = this.status.state === 'qr' && statusCode === DisconnectReason.timedOut;
+    if (waitingForPhone || this.reconnects >= MAX_RECONNECTS) {
       this.setQr(null);
       this.pairingPhone = null;
-      this.setStatus({ state: 'disconnected', message: 'The code expired. Request a new one to link.', pairingCode: null });
+      this.setStatus({
+        state: 'disconnected',
+        message: waitingForPhone ? 'The code expired. Request a new one to link.' : 'Lost the connection to WhatsApp. Try linking again.',
+        pairingCode: null,
+      });
       return;
     }
 
+    this.reconnects += 1;
     this.setStatus({ state: 'connecting', message: 'Connection dropped, reconnecting…' });
     const delay = statusCode === DisconnectReason.restartRequired ? 0 : RECONNECT_DELAY_MS;
     this.reconnectTimer = setTimeout(() => {

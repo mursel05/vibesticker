@@ -9,7 +9,7 @@ export interface WhatsappStatus {
 }
 
 export interface JobProgress {
-  stage: "upload" | "convert" | "send" | "done" | "error";
+  stage: "upload" | "queued" | "convert" | "send" | "done" | "error";
   progress: number;
   message: string;
 }
@@ -48,9 +48,7 @@ const postJson = <T>(path: string, body?: unknown): Promise<T> =>
   });
 
 export const api = {
-  session: () => request<{ authenticated: boolean }>("/api/session"),
-  login: (password: string) => postJson<{ authenticated: true }>("/api/login", { password }),
-  logout: () => postJson<{ authenticated: false }>("/api/logout"),
+  session: () => request<{ ready: true; whatsapp: WhatsappStatus }>("/api/session"),
   linkWhatsapp: (phone?: string) => postJson<WhatsappStatus>("/api/whatsapp/link", phone ? { phone } : {}),
   unlinkWhatsapp: () => postJson<WhatsappStatus>("/api/whatsapp/unlink"),
   sendSticker: (video: File, phone: string) => {

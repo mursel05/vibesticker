@@ -1,18 +1,9 @@
-import { Global, Logger, Module } from '@nestjs/common';
-import { randomBytes } from 'node:crypto';
-import { APP_CONFIG, loadAppConfig, type AppConfig } from './app-config.js';
-
-const createAppConfig = (): AppConfig => {
-  const config = loadAppConfig();
-  if (config.password) return config;
-  const password = randomBytes(6).toString('base64url');
-  new Logger('Auth').warn(`APP_PASSWORD is not set. Studio password for this run: ${password}`);
-  return { ...config, password };
-};
+import { Global, Module } from '@nestjs/common';
+import { APP_CONFIG, loadAppConfig } from './app-config.js';
 
 @Global()
 @Module({
-  providers: [{ provide: APP_CONFIG, useFactory: createAppConfig }],
+  providers: [{ provide: APP_CONFIG, useFactory: () => loadAppConfig() }],
   exports: [APP_CONFIG],
 })
 export class AppConfigModule {}
